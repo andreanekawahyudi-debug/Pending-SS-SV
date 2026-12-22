@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitoring SS &amp; SV</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111315);--panel:light-dark(#f6f7f8,#1a1d20);--line:light-dark(#e2e4e7,#2c3035);--fg:light-dark(#15171a,#eceef0);--muted:light-dark(#5d636b,#a2a8b0);--ok:light-dark(#1f7a45,#4cc283);--warn:light-dark(#a55d00,#f0a443);--bad:light-dark(#c0262d,#ff6b6b);--ss:#2b6cb0;--sv:#d97706}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.mw{max-width:1240px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:20px;font-variant-numeric:tabular-nums}
+.mw-head{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between}
+h1{font-size:clamp(28px,4vw,40px);font-weight:600;line-height:1.1;margin:0}
+.lede{margin:6px 0 0;color:var(--muted);max-width:70ch}.lede b{color:var(--fg)}
+.ctl{display:flex;gap:8px;align-items:center}.ctl label{color:var(--muted);font-size:13px}
+select{font:inherit;font-size:16px;min-height:40px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+.k span{display:block;color:var(--muted);font-size:13px}
+.k strong{display:block;font-size:40px;font-weight:500;line-height:1.1;margin-top:4px}
+.k small{color:var(--muted);font-size:13px}
+.k.bad strong{color:var(--bad)}.k.warn strong{color:var(--warn)}
+h2{font-size:19px;font-weight:600;margin:0 0 4px}
+.sub{color:var(--muted);font-size:13px;margin:0 0 12px}
+.leg{display:flex;gap:14px;font-size:13px;color:var(--muted);margin-bottom:10px}
+.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.bars{display:grid;gap:10px}
+.row{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:10px;align-items:center}
+.name{font-size:14px;line-height:1.25;overflow-wrap:anywhere}
+.track{display:flex;align-items:center;gap:8px}
+.stack{display:flex;height:22px;border-radius:3px;overflow:hidden;flex:none}
+.stack div{height:100%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px}
+.tot{font-size:13px;color:var(--muted);white-space:nowrap}.tot b{color:var(--bad);font-weight:500}.tot em{color:var(--warn);font-style:normal}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:500;color:var(--muted);font-size:13px;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.n{text-align:right}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:500;white-space:nowrap}
+.pill.Overdue{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+.pill.Warning{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.pill.Normal{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.filters{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px}
+.filters label{display:grid;gap:4px;font-size:13px;color:var(--muted);min-width:160px}
+.copy{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.btn{font:inherit;font-size:14px;min-height:40px;padding:8px 14px;border-radius:8px;border:1px solid var(--fg);background:var(--fg);color:var(--bg);cursor:pointer}
+.rc{font:inherit;font-size:12px;margin-left:6px;padding:2px 8px;min-height:28px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer}
+button:focus-visible,select:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+.okmsg{color:var(--ok);font-size:13px}.nomsg{color:var(--warn);font-size:13px}
+textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,monospace;margin-bottom:12px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+.du{font-family:ui-monospace,monospace;font-size:13px;white-space:nowrap}
+.du,.site{user-select:all}
+.muted{color:var(--muted)}.empty{color:var(--muted);padding:12px 0}
+footer{color:var(--muted);font-size:13px}
+@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr)}.k strong{font-size:32px}}
+</style>
+</head>
+<body>
+<main class="mw">
+  <header class="mw-head">
+    <div>
+      <h1>Monitoring SS &amp; SV</h1>
+      <p class="lede"><b id="regname">—</b> has <b id="l-total">—</b> pending items: <b id="l-ss">—</b> SS and <b id="l-sv">—</b> SV. To chase: <b id="l-od">—</b> overdue and <b id="l-wr">—</b> warning.</p>
+    </div>
+    <div class="ctl"><label for="region">Region</label><select id="region"></select></div>
+  </header>
+
+  <section class="kpis">
+    <div class="card k"><span>Total pending</span><strong id="k-total">—</strong><small>SS + SV</small></div>
+    <div class="card k"><span>SS</span><strong id="k-ss">—</strong><small>Waiting For Site Sign</small></div>
+    <div class="card k"><span>SV</span><strong id="k-sv">—</strong><small>Waiting For Subcon Verify</small></div>
+    <div class="card k bad"><span>Overdue</span><strong id="k-od">—</strong><small>Past SLA</small></div>
+    <div class="card k warn"><span>Warning</span><strong id="k-wr">—</strong><small>Close to SLA</small></div>
+  </section>
+
+  <section class="card">
+    <h2>SS and SV by subcon</h2>
+    <p class="sub">Bar length = number of items. Red = overdue (OD), amber = warning (W).</p>
+    <div class="leg"><span><i style="background:var(--ss)"></i>SS</span><span><i style="background:var(--sv)"></i>SV</span></div>
+    <div class="bars" id="bars"></div>
+    <details style="margin-top:12px">
+      <summary>Table by subcon</summary>
+      <div class="scroll" style="margin-top:8px">
+        <table><thead><tr><th>Subcon</th><th class="n">SS</th><th class="n">SV</th><th class="n">Total</th><th class="n">Normal</th><th class="n">Warning</th><th class="n">Overdue</th></tr></thead><tbody id="subtable"></tbody></table>
+      </div>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>Sites in Warning and Overdue</h2>
+    <p class="sub">Sorted Overdue first, then longest aging. Aging = days past SLA.</p>
+    <div class="filters">
+      <label>Status
+        <select id="f-status">
+          <option value="wo">Warning + Overdue</option>
+          <option value="Overdue">Overdue only</option>
+          <option value="Warning">Warning only</option>
+          <option value="Normal">Normal only</option>
+          <option value="all">All statuses</option>
+        </select>
+      </label>
+      <label>Type
+        <select id="f-type">
+          <option value="all">SS + SV</option>
+          <option value="SS">SS only</option>
+          <option value="SV">SV only</option>
+        </select>
+      </label>
+      <label>Subcon<select id="f-sub"></select></label>
+    </div>
+    <div class="copy">
+      <button type="button" class="btn" id="copy-all">Copy DU ID, site name + status</button>
+      <span class="okmsg" hidden>Copied <span id="copied-n"></span> rows. Paste into Excel and it fills four columns.</span>
+      <span class="nomsg" hidden>Your browser blocked copying. Select the text below and press Ctrl+C.</span>
+    </div>
+    <textarea id="copytxt" readonly hidden aria-label="DU ID, site name and status list"></textarea>
+    <p class="sub">Copies exactly the rows the table shows with the filters above, one per line: DU ID, site name, type (SS/SV) and status, separated by tabs. Click a DU ID or site name to select it, or use Copy on a row.</p>
+    <div class="scroll">
+      <table><thead><tr><th>Status</th><th>Type</th><th>DU ID</th><th>Site name</th><th>Subcon</th><th class="n">Aging</th><th>Plan</th><th>Remarks</th></tr></thead><tbody id="alerts"></tbody></table>
+    </div>
+    <p class="empty" id="alerts-empty" hidden>No items for this filter.</p>
+  </section>
+
+  <footer>Source: <span id="src">—</span></footer>
+</main>
+
+<script>
+window.WB_DATA = {
+"source": "Pending Site Sign  Site Verify Surge FWA - 20261217.xlsx, sheet Workbench (248 rows)",
+"rows": [
+{"bill": "DID1202612110055", "du_id": "32DPK_0271_CSG", "site_name": "PTI_KEJAYAAN", "region": "JABO", "subcon": "Adyawinsa Telecommunication & Electrical", "type": "SS", "flag": "Overdue", "aging_days": 4, "plan": "18-Dec", "remarks": null},
+{"bill": "DID1202612160111", "du_id": "32BKS_0593_NEW", "site_name": "DMT_VILAMTRCKR", "region": "JABO", "subcon": "Innovis Services Indonesia", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "23-Dec", "remarks": null},
+{"bill": "DID1202611250255", "du_id": "32BGR_0313_NEW", "site_name": "TBG_DRAMAGA_LINGGABUANA", "region": "JABO", "subcon": "Bach Multi Infrastruktur", "type": "SS", "flag": "Overdue", "aging_days": 20, "plan": "11-Dec -> 19-Dec", "remarks": "Team sequence"},
+{"bill": "DID1202612100323", "du_id": "36TNG_0472_NEW", "site_name": "CMI_USTAD", "region": "JABO", "subcon": "Poca Jaringan Solusi", "type": "SS", "flag": "Warning", "aging_days": 2, "plan": "21-Dec", "remarks": null},
+{"bill": "STRID12612150004", "du_id": "32SNG_0057_NEW", "site_name": "DMT_DSNSARWIJANMD", "region": "West Java", "subcon": "Namsa Insan Mulia", "type": "SS", "flag": "Normal", "aging_days": 2, "plan": "18-Dec", "remarks": null},
+{"bill": "DID1202612090255", "du_id": "31JKB_0145_NEW", "site_name": "TBG_PATRA_RAYA", "region": "JABO", "subcon": "Youpeng Informasi Teknologi", "type": "SS", "flag": "Overdue", "aging_days": 6, "plan": "Need plan", "remarks": null},
+{"bill": "DID1202612150101", "du_id": "32BDG_0464_NEW", "site_name": "PTI_REUNGASCONDONG_ANDIR_BALEENDAH", "region": "West Java", "subcon": "ZMG Telekomunikasi Servise Indonesia", "type": "SS", "flag": "Warning", "aging_days": null, "plan": "20-Dec", "remarks": null},
+{"bill": "DID1202612160047", "du_id": "35NJK_0011_CSG", "site_name": "CMI_BARON_KATERBAN", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "Need plan", "remarks": null},
+{"bill": "DID1202612100289", "du_id": "32CJR_0039_NEW", "site_name": "DMT_CIANJUR_STOCIANJUR", "region": "West Java", "subcon": "Namsa Insan Mulia", "type": "SS", "flag": "Overdue", "aging_days": 4, "plan": "18-Dec", "remarks": null},
+{"bill": "DID1202612150050", "du_id": "32BGR_0316_CSG", "site_name": "TBG_KALI_SUREN", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SS", "flag": "Warning", "aging_days": 2, "plan": "23-Dec", "remarks": null},
+{"bill": "DID1202612150053", "du_id": "32DPK_0013_CSG", "site_name": "PTI_DEPOK", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SS", "flag": "Warning", "aging_days": 2, "plan": "23-Dec", "remarks": null},
+{"bill": "DID1202612160054", "du_id": "35NJK_0012_CSG", "site_name": "CMI_GARU_BARON", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "Need plan", "remarks": null},
+{"bill": "DID1202612150103", "du_id": "32BDG_0598_NEW", "site_name": "PTI_KAMPUNG_JATI_NANJUNG_MARGAASIH", "region": "West Java", "subcon": "Mitra Karsa Utama", "type": "SS", "flag": "Warning", "aging_days": null, "plan": "20-Dec", "remarks": null},
+{"bill": "DID1202612120108", "du_id": "35MLG_0087_CSG", "site_name": "PTI_SONGSONG_ATAS", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SS", "flag": "Warning", "aging_days": 2, "plan": "Need plan", "remarks": null},
+{"bill": "STRID12612170005", "du_id": "32BGR_0267_CSG", "site_name": "DMT_DR_SEMERU_LOJI", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "21-Dec", "remarks": null},
+{"bill": "STRID12612170001", "du_id": "32BGR_0367_NEW", "site_name": "DMT_CITRA_INDAH_UTAMA", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "21-Dec", "remarks": null},
+{"bill": "DID1202612100296", "du_id": "36TNG_0498_NEW", "site_name": "TBG_PASAR_SENGGOL", "region": "JABO", "subcon": "ZMG Telekomunikasi Servise Indonesia", "type": "SS", "flag": "Overdue", "aging_days": 5, "plan": "22-Dec", "remarks": null},
+{"bill": "DID1202612150049", "du_id": "32DPK_0105_CSG", "site_name": "TBG_BUKIT_CENGKEH", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SS", "flag": "Warning", "aging_days": 2, "plan": "23-Dec", "remarks": null},
+{"bill": "DID1202612150130", "du_id": "36TNG_0780_NEW", "site_name": "DMT_LEGOK", "region": "JABO", "subcon": "Mitra Karsa Utama", "type": "SS", "flag": "Warning", "aging_days": null, "plan": "23-Dec", "remarks": null},
+{"bill": "STRID12612120014", "du_id": "32SMD_0006_CSG", "site_name": "DMT_SAYANG_JATINANGOR", "region": "West Java", "subcon": "China Comservice Indonesia", "type": "SS", "flag": "Normal", "aging_days": 2, "plan": "18-Dec", "remarks": null},
+{"bill": "DID1202612160112", "du_id": "31JKU_0038_NEW", "site_name": "CMI_SITE_GUNUNG_SAHARI_PEMANDANGAN", "region": "JABO", "subcon": "Innovis Services Indonesia", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "23-Dec", "remarks": null},
+{"bill": "DID1202612140070", "du_id": "36TNG_0668_NEW", "site_name": "PTI_RAWA_PENGAS", "region": "JABO", "subcon": "Innovis Services Indonesia", "type": "SS", "flag": "Warning", "aging_days": 2, "plan": "24-Dec", "remarks": null},
+{"bill": "DID1202612160049", "du_id": "35TLG_0005_CSG", "site_name": "PTI_NGURAH_RAI_TULUNGAGUNG", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "Need plan", "remarks": null},
+{"bill": "DID1202612110112", "du_id": "36TNG_0765_NEW", "site_name": "DMT_PURI_BINTARO", "region": "JABO", "subcon": "ZMG Telekomunikasi Servise Indonesia", "type": "SS", "flag": "Overdue", "aging_days": 5, "plan": "22-Dec", "remarks": null},
+{"bill": "DID1202612160109", "du_id": "32KWG_0133_NEW", "site_name": "DMT_PTPLASINDOLESTARI", "region": "JABO", "subcon": "Innovis Services Indonesia", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "23-Dec", "remarks": null},
+{"bill": "DID1202612160108", "du_id": "36TNG_0784_NEW", "site_name": "DMT_KEDAUNGBARAT", "region": "JABO", "subcon": "Innovis Services Indonesia", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "24-Dec", "remarks": null},
+{"bill": "DID1202612150128", "du_id": "32BKS_0621_NEW", "site_name": "TBG_PSR_RINDU_DUA", "region": "JABO", "subcon": "Mitra Karsa Utama", "type": "SS", "flag": "Warning", "aging_days": null, "plan": "23-Dec", "remarks": null},
+{"bill": "STRID12612170002", "du_id": "31JKB_0027_NEW", "site_name": "TBG_GREEN_GOLDEN_BLOK_13", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "21-Dec", "remarks": null},
+{"bill": "STRID12612170004", "du_id": "31JKU_0122_NEW", "site_name": "CMI_FAIRCO", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "21-Dec", "remarks": null},
+{"bill": "DID1202612150080", "du_id": "32BDG_0672_CSG", "site_name": "TBG_BOJONGLOA_KIDUL_CIBADUYUT", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "18-Dec", "remarks": null},
+{"bill": "DID1202612090216", "du_id": "36TNG_0068_NEW", "site_name": "CMI_RADEN_SALEH_KARANG_MULYA", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SS", "flag": "Overdue", "aging_days": 6, "plan": "21-Dec", "remarks": null},
+{"bill": "DID1202612090218", "du_id": "36TNG_0820_NEW", "site_name": "CMI_TELUKNAGAMAUK", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SS", "flag": "Overdue", "aging_days": 6, "plan": "21-Dec", "remarks": null},
+{"bill": "STRID12612150020", "du_id": "32BKS_0157_CSG", "site_name": "CMI_HARAPAN_INDAH", "region": "JABO", "subcon": "Adyawinsa Telecommunication & Electrical", "type": "SS", "flag": "Normal", "aging_days": 2, "plan": "18-Dec", "remarks": null},
+{"bill": "SDNID12612150001", "du_id": "32BKS_0050_NEW", "site_name": "PTI_CIKARANG_JATI", "region": "JABO", "subcon": "Innovis Services Indonesia", "type": "SS", "flag": "Warning", "aging_days": 2, "plan": "23-Dec", "remarks": null},
+{"bill": "DID1202612140455", "du_id": "35KDR_0147_CSG", "site_name": "PTI_KANDAT", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "Need plan", "remarks": null},
+{"bill": "DID1202612160048", "du_id": "35SDA_0069_CSG", "site_name": "TBG_DEMANG", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "Need plan", "remarks": null},
+{"bill": "DID1202612150121", "du_id": "32BDG_0456_NEW", "site_name": "PTI_BABAKAN_PARI_2", "region": "West Java", "subcon": "Indo Human Resource", "type": "SS", "flag": "Warning", "aging_days": null, "plan": "20-Dec", "remarks": null},
+{"bill": "STRID12612150007", "du_id": "35GSK_0052_NEW", "site_name": "TBG_MULUNG", "region": "East Java", "subcon": "Multi Piranti Jaya", "type": "SS", "flag": "Normal", "aging_days": 2, "plan": "Need plan", "remarks": null},
+{"bill": "DID1202612160053", "du_id": "35NJK_0010_CSG", "site_name": "CMI_LENGKONG", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "Need plan", "remarks": null},
+{"bill": "DID1202612160051", "du_id": "35MLG_0195_CSG", "site_name": "PTI_ASRIKATON", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "Need plan", "remarks": null},
+{"bill": "DID1202612140452", "du_id": "35TRK_0007_CSG", "site_name": "CMI_PARAKAN_TRENGGALEK", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "Need plan", "remarks": null},
+{"bill": "DID1202612160050", "du_id": "35GSK_0058_CSG", "site_name": "TBG_RAYA_DUKUH_GRESIK", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "Need plan", "remarks": null},
+{"bill": "DID1202612140454", "du_id": "35NJK_0052_CSG", "site_name": "CMI_KARTOHARJO", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "Need plan", "remarks": null},
+{"bill": "DID1202612160107", "du_id": "36TNG_0756_NEW", "site_name": "DMT_PLPCURUG", "region": "JABO", "subcon": "Innovis Services Indonesia", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "24-Dec", "remarks": null},
+{"bill": "DID1202612150051", "du_id": "32BKS_0029_CSG", "site_name": "PTI_JALAN_KAMPUNG_WALAHIR", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SS", "flag": "Warning", "aging_days": 2, "plan": "23-Dec", "remarks": null},
+{"bill": "DID1202612110062", "du_id": "32BGR_0027_CSG", "site_name": "TBG_SURYA_KENCANA", "region": "JABO", "subcon": "Adyawinsa Telecommunication & Electrical", "type": "SS", "flag": "Warning", "aging_days": 2, "plan": "18-Dec", "remarks": null},
+{"bill": "DID1202612110036", "du_id": "32KWG_0014_CSG", "site_name": "CMI_PANCAWATI_KLARI_KRW", "region": "JABO", "subcon": "Poca Jaringan Solusi", "type": "SS", "flag": "Overdue", "aging_days": 4, "plan": "21-Dec", "remarks": null},
+{"bill": "STRID12612110020", "du_id": "32CJR_0068_NEW", "site_name": "PTI_TAJURHALANG_SINDANGKALA_KARANG_TENGAH", "region": "West Java", "subcon": "ZMG Telekomunikasi Servise Indonesia", "type": "SS", "flag": "Normal", "aging_days": 2, "plan": "20-Dec", "remarks": null},
+{"bill": "DID1202612110104", "du_id": "32CJR_0063_NEW", "site_name": "DMT_GUNTENGMW_DSCIBURIAL", "region": "West Java", "subcon": "Namsa Insan Mulia", "type": "SS", "flag": "Overdue", "aging_days": 5, "plan": "18-Dec", "remarks": null},
+{"bill": "DID1202612160077", "du_id": "32DPK_0242_NEW", "site_name": "CMI_MAL_CINERE", "region": "JABO", "subcon": "Computer Automasi Digital Solusindo", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "21-Dec", "remarks": null},
+{"bill": "DID1202612160082", "du_id": "32KWG_0071_NEW", "site_name": "DMT_BENGLE", "region": "JABO", "subcon": "Computer Automasi Digital Solusindo", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "21-Dec", "remarks": null},
+{"bill": "DID1202612110034", "du_id": "32KWG_0125_CSG", "site_name": "PTI_TUNGGAKJATI", "region": "JABO", "subcon": "Poca Jaringan Solusi", "type": "SS", "flag": "Overdue", "aging_days": 4, "plan": "21-Dec", "remarks": null},
+{"bill": "DID1202612020182", "du_id": "32BKS_0625_NEW", "site_name": "PTI_SEGARAJAYA", "region": "JABO", "subcon": "ZMG Telekomunikasi Servise Indonesia", "type": "SS", "flag": "Overdue", "aging_days": 14, "plan": "12-Dec -> 19-Dec", "remarks": "Need STR candidate"},
+{"bill": "DID1202612110065", "du_id": "32DPK_0192_CSG", "site_name": "PTI_TIRTAMELATISTP", "region": "JABO", "subcon": "Adyawinsa Telecommunication & Electrical", "type": "SS", "flag": "Overdue", "aging_days": 4, "plan": "18-Dec", "remarks": null},
+{"bill": "DID1202612110040", "du_id": "32BKS_0525_CSG", "site_name": "PTI_SUKAASIH2", "region": "JABO", "subcon": "Poca Jaringan Solusi", "type": "SS", "flag": "Overdue", "aging_days": 4, "plan": "21-Dec", "remarks": null},
+{"bill": "STRID12612080009", "du_id": "32BDG_0658_NEW", "site_name": "DMT_PERMATARNCKKMD", "region": "West Java", "subcon": "Namsa Insan Mulia", "type": "SS", "flag": "Normal", "aging_days": 2, "plan": "18-Dec", "remarks": null},
+{"bill": "DID1202612110038", "du_id": "32DPK_0230_CSG", "site_name": "TBG_BOJONG_SARI_TDD", "region": "JABO", "subcon": "Poca Jaringan Solusi", "type": "SS", "flag": "Overdue", "aging_days": 4, "plan": "21-Dec", "remarks": null},
+{"bill": "DID1202611300342", "du_id": "32BDG_0406_NEW", "site_name": "TBG_ASRAMA_PUSSENIF_CIKUTRA_BARU", "region": "West Java", "subcon": "Intisel Prodaktifakom", "type": "SS", "flag": "Overdue", "aging_days": 15, "plan": "9-Dec -> 20-Dec", "remarks": "Team sequence"},
+{"bill": "DID1202612110103", "du_id": "36TNG_0456_NEW", "site_name": "PTI_CICALENGKA_SERPONG", "region": "JABO", "subcon": "ZMG Telekomunikasi Servise Indonesia", "type": "SS", "flag": "Overdue", "aging_days": 5, "plan": "22-Dec", "remarks": null},
+{"bill": "DID1202612090210", "du_id": "31JKP_0124_NEW", "site_name": "TBG_ATRIUM_SENEN", "region": "JABO", "subcon": "Bach Multi Infrastruktur", "type": "SS", "flag": "Overdue", "aging_days": 4, "plan": "21-Dec", "remarks": null},
+{"bill": "DID1202612090202", "du_id": "32BKS_0508_NEW", "site_name": "TBG_KERTAMUKTI_CKR", "region": "JABO", "subcon": "Bach Multi Infrastruktur", "type": "SS", "flag": "Overdue", "aging_days": 4, "plan": "21-Dec", "remarks": null},
+{"bill": "DID1202612090206", "du_id": "31JKU_0080_NEW", "site_name": "TBG_VILLASUNTERMASHW", "region": "JABO", "subcon": "Bach Multi Infrastruktur", "type": "SS", "flag": "Overdue", "aging_days": 4, "plan": "21-Dec", "remarks": null},
+{"bill": "DID1202612160075", "du_id": "32BKS_0469_NEW", "site_name": "TBG_CIPAHELAR_BEKASI", "region": "JABO", "subcon": "Innovis Services Indonesia", "type": "SS", "flag": "Warning", "aging_days": null, "plan": "23-Dec", "remarks": null},
+{"bill": "DID1202612110037", "du_id": "32DPK_0043_CSG", "site_name": "PTI_AR_ROHMAN_CIPAYUNG", "region": "JABO", "subcon": "Poca Jaringan Solusi", "type": "SS", "flag": "Overdue", "aging_days": 4, "plan": "21-Dec", "remarks": null},
+{"bill": "DID1202612090257", "du_id": "31JKB_0175_NEW", "site_name": "CMI_CITY_GARDEN", "region": "JABO", "subcon": "Youpeng Informasi Teknologi", "type": "SS", "flag": "Overdue", "aging_days": 6, "plan": "Need plan", "remarks": null},
+{"bill": "DID1202612070248", "du_id": "32DPK_0180_NEW", "site_name": "DMT_RANGKAPAN_JAYA_LAMA", "region": "JABO", "subcon": "Innovis Services Indonesia", "type": "SS", "flag": "Overdue", "aging_days": 8, "plan": "16-Dec -> 22-Dec", "remarks": null},
+{"bill": "DID1202612110035", "du_id": "32DPK_0270_CSG", "site_name": "PTI_KP.RAWA_GENI_RATU_JAYA_PANCORAN_MAS", "region": "JABO", "subcon": "Poca Jaringan Solusi", "type": "SS", "flag": "Overdue", "aging_days": 4, "plan": "21-Dec", "remarks": null},
+{"bill": "DID1202612110033", "du_id": "32DPK_0203_CSG", "site_name": "TBG_SAWANGAN_BARU", "region": "JABO", "subcon": "Poca Jaringan Solusi", "type": "SS", "flag": "Overdue", "aging_days": 5, "plan": "21-Dec", "remarks": null},
+{"bill": "DID1202612110066", "du_id": "32BDG_0279_CSG", "site_name": "PTI_SIRNA_GALIH", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SS", "flag": "Overdue", "aging_days": 5, "plan": "18-Dec", "remarks": null},
+{"bill": "DID1202612110109", "du_id": "36TNG_0512_NEW", "site_name": "TBG_PONDOK_BENDA", "region": "JABO", "subcon": "ZMG Telekomunikasi Servise Indonesia", "type": "SS", "flag": "Overdue", "aging_days": 4, "plan": "22-Dec", "remarks": null},
+{"bill": "DID1202612150129", "du_id": "32BKS_0580_NEW", "site_name": "DMT_KOMPLEK_BEKASI_TIMUR_REGENCY_2", "region": "JABO", "subcon": "Mitra Karsa Utama", "type": "SS", "flag": "Warning", "aging_days": null, "plan": "23-Dec", "remarks": null},
+{"bill": "DID1202612110061", "du_id": "32BGR_0252_CSG", "site_name": "PTI_SUDIRMANSUKMAJAYAMW", "region": "JABO", "subcon": "Adyawinsa Telecommunication & Electrical", "type": "SS", "flag": "Overdue", "aging_days": 4, "plan": "18-Dec", "remarks": null},
+{"bill": "DID1202612090256", "du_id": "31JKB_0149_NEW", "site_name": "TBG_KEMBANGAN_JAYA", "region": "JABO", "subcon": "Youpeng Informasi Teknologi", "type": "SS", "flag": "Overdue", "aging_days": 6, "plan": "Need plan", "remarks": null},
+{"bill": "DID1202612150052", "du_id": "32BGR_0087_CSG", "site_name": "PTI_KERTAMAYA_BOGOR", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SS", "flag": "Warning", "aging_days": 2, "plan": "23-Dec", "remarks": null},
+{"bill": "STRID12612120015", "du_id": "32BKS_0550_NEW", "site_name": "PTI_BABELAN_BEKASI_UTARA", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SS", "flag": "Normal", "aging_days": 2, "plan": "23-Dec", "remarks": null},
+{"bill": "DID1202612160122", "du_id": "32BDG_0446_NEW", "site_name": "PTI_BABAKAN_PAMENGKONG", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "18-Dec", "remarks": null},
+{"bill": "DID1202612150119", "du_id": "32SKB_0102_NEW", "site_name": "DMT_BANGKOREANG", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "18-Dec", "remarks": null},
+{"bill": "STRID12612150021", "du_id": "32BKS_0157_CSG", "site_name": "CMI_HARAPAN_INDAH", "region": "JABO", "subcon": "Adyawinsa Telecommunication & Electrical", "type": "SS", "flag": "Normal", "aging_days": 2, "plan": "18-Dec", "remarks": null},
+{"bill": "DID1202612150232", "du_id": "32BDG_0611_NEW", "site_name": "PTI_BATUJAJAR", "region": "West Java", "subcon": "Indo Human Resource", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "20-Dec", "remarks": null},
+{"bill": "DID1202612160073", "du_id": "32BGR_0051_NEW", "site_name": "CMI_CIMANGGIS", "region": "JABO", "subcon": "Innovis Services Indonesia", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "23-Dec", "remarks": null},
+{"bill": "DID1202612160074", "du_id": "36TNG_0821_NEW", "site_name": "CMI_KAWIDARAN_MT", "region": "JABO", "subcon": "Innovis Services Indonesia", "type": "SS", "flag": "Warning", "aging_days": null, "plan": "24-Dec", "remarks": null},
+{"bill": "DID1202612100302", "du_id": "36TNG_0505_NEW", "site_name": "TBG_PASAR_MODERN_BSD_CITY", "region": "JABO", "subcon": "ZMG Telekomunikasi Servise Indonesia", "type": "SS", "flag": "Overdue", "aging_days": 5, "plan": "22-Dec", "remarks": null},
+{"bill": "DID1202612150079", "du_id": "32BDG_0612_CSG", "site_name": "PTI_JAYAGIRI", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SS", "flag": "Warning", "aging_days": null, "plan": "18-Dec", "remarks": null},
+{"bill": "STRID12612150009", "du_id": "31JKU_0122_CSG", "site_name": "CMI_FAIRCO", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SS", "flag": "Normal", "aging_days": 2, "plan": "21-Dec", "remarks": null},
+{"bill": "STRID12612150008", "du_id": "32BKS_0586_CSG", "site_name": "DMT_SRIMUKTI_BKS", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SS", "flag": "Normal", "aging_days": 2, "plan": "21-Dec", "remarks": null},
+{"bill": "DID1202612150132", "du_id": "32BKS_0398_NEW", "site_name": "PTI_KRG_SENTOSA", "region": "JABO", "subcon": "Mitra Karsa Utama", "type": "SS", "flag": "Warning", "aging_days": null, "plan": "23-Dec", "remarks": null},
+{"bill": "DID1202612100291", "du_id": "36TNG_0418_NEW", "site_name": "CMI_NURUL_YAKIN", "region": "JABO", "subcon": "Poca Jaringan Solusi", "type": "SS", "flag": "Warning", "aging_days": 2, "plan": "21-Dec", "remarks": null},
+{"bill": "DID1202612090209", "du_id": "31JKU_0099_NEW", "site_name": "PTI_ROROTAN2MW_NEW", "region": "JABO", "subcon": "Bach Multi Infrastruktur", "type": "SS", "flag": "Warning", "aging_days": 2, "plan": "22-Dec", "remarks": null},
+{"bill": "DID1202612090208", "du_id": "31JKU_0117_NEW", "site_name": "DMT_KAMAL_KM26", "region": "JABO", "subcon": "Bach Multi Infrastruktur", "type": "SS", "flag": "Warning", "aging_days": 2, "plan": "22-Dec", "remarks": null},
+{"bill": "SDNID12612160004", "du_id": "36TNG_0513_NEW", "site_name": "TBG_PONDOK_RANJI_1", "region": "JABO", "subcon": "Youpeng Informasi Teknologi", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "Need plan", "remarks": null},
+{"bill": "SDNID12612160003", "du_id": "36TNG_0426_NEW", "site_name": "CMI_ABDULLAH_PAREN", "region": "JABO", "subcon": "ZMG Telekomunikasi Servise Indonesia", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "22-Dec", "remarks": null},
+{"bill": "SDNID12612160002", "du_id": "36TNG_0227_NEW", "site_name": "DMT_PEMATANG_TIGARAKSA", "region": "JABO", "subcon": "ZMG Telekomunikasi Servise Indonesia", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "22-Dec", "remarks": null},
+{"bill": "SDNID12612160001", "du_id": "36TNG_0231_NEW", "site_name": "DMT_SENTUL_TGR", "region": "JABO", "subcon": "ZMG Telekomunikasi Servise Indonesia", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "22-Dec", "remarks": null},
+{"bill": "DID1202612090244", "du_id": "31JKB_0234_NEW", "site_name": "PTI_CENGKARENG", "region": "JABO", "subcon": "Teknologi Digital Terpadu", "type": "SS", "flag": "Warning", "aging_days": 2, "plan": "23-Dec", "remarks": null},
+{"bill": "STRID12612170003", "du_id": "31JKS_0082_NEW", "site_name": "TBG_ULUJAMI_RAYA", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SS", "flag": "Normal", "aging_days": null, "plan": "21-Dec", "remarks": null},
+{"bill": "DID1202612100322", "du_id": "31JKT_0272_NEW", "site_name": "TBG_JLINSPEKSPAMMG", "region": "JABO", "subcon": "Poca Jaringan Solusi", "type": "SS", "flag": "Warning", "aging_days": 2, "plan": "21-Dec", "remarks": null},
+{"bill": null, "du_id": "32BDG_0465_NEW", "site_name": "PTI_ADIPATI_AGUNG_BALEENDAH_BALEENDAH", "region": "West Java", "subcon": "Indo Human Resource", "type": "SV", "flag": "Normal", "aging_days": 5, "plan": "23-Dec", "remarks": null},
+{"bill": null, "du_id": "32SMD_0038_NEW", "site_name": "DMT_SUMEDANG_SELATAN", "region": "West Java", "subcon": "Mitra Karsa Utama", "type": "SV", "flag": "Normal", "aging_days": 2, "plan": "24-Dec", "remarks": null},
+{"bill": null, "du_id": "32IDM_0085_NEW", "site_name": "Terisi Indramayu", "region": "West Java", "subcon": "Namsa Insan Mulia", "type": "SV", "flag": "Normal", "aging_days": 41, "plan": "10-Dec  -> 19-Dec", "remarks": "Site issue; commcase; not continue on STR; done pick up RN"},
+{"bill": null, "du_id": "32BDG_0585_NEW", "site_name": "PTI_SIDAMUKTI_PENGALENGAN", "region": "West Java", "subcon": "Namsa Insan Mulia", "type": "SV", "flag": "Overdue", "aging_days": 26, "plan": "12-Dec -> 18-Dec", "remarks": "commcase; STR release"},
+{"bill": null, "du_id": "32BDG_0582_NEW", "site_name": "PTI_SELACAU_SOREANG", "region": "West Java", "subcon": "Namsa Insan Mulia", "type": "SV", "flag": "Overdue", "aging_days": 15, "plan": "16-Dec -> 20-Dec", "remarks": "Team sequence"},
+{"bill": null, "du_id": "32BKS_0577_NEW", "site_name": "PTI_CIKETING_ASEM", "region": "JABO", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Normal", "aging_days": 32, "plan": "11-Dec -> 18-Dec", "remarks": "Waiting SV CIAG"},
+{"bill": null, "du_id": "32BKS_0595_NEW", "site_name": "DMT_TAMANLAGUNA", "region": "JABO", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Warning", "aging_days": 30, "plan": "11-Dec -> 18-Dec", "remarks": "Waiting SV CIAG"},
+{"bill": null, "du_id": "32BKS_0406_NEW", "site_name": "TBG_VILLA_LATIRASA", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Overdue", "aging_days": 36, "plan": "13-Dec -> 18-Dec", "remarks": "commcase; STR release"},
+{"bill": null, "du_id": "32BKS_0379_NEW", "site_name": "PTI_HTONGO_JATI_KRAMAT_BEKASI", "region": "JABO", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Normal", "aging_days": 30, "plan": "11-Dec -> 18-Dec", "remarks": "Waiting SV CIAG"},
+{"bill": null, "du_id": "32BKS_0342_NEW", "site_name": "DMT_YASMIN_LANTANA", "region": "JABO", "subcon": "Bach Multi Infrastruktur", "type": "SV", "flag": "Normal", "aging_days": 28, "plan": "12-Dec -> 19-Dec", "remarks": "Team sequence"},
+{"bill": null, "du_id": "32BDG_0595_NEW", "site_name": "PTI_LANUD_SULAEMAN", "region": "West Java", "subcon": "Namsa Insan Mulia", "type": "SV", "flag": "Normal", "aging_days": 29, "plan": "20-Dec", "remarks": "Access issue; need STR candidate"},
+{"bill": null, "du_id": "32KWG_0035_CSG", "site_name": "TBG_TANJUNG_MEKAR", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SV", "flag": "Overdue", "aging_days": 29, "plan": "13-Dec -> 18-Dec", "remarks": "Issue account; STR release"},
+{"bill": null, "du_id": "32BGR_0275_NEW", "site_name": "DMT_JLBARUCURUGBARATBOGOR", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SV", "flag": "Normal", "aging_days": 26, "plan": "12-Dec -> 19-Dec", "remarks": "Waiting SV CIAG"},
+{"bill": null, "du_id": "32DPK_0286_NEW", "site_name": "DMT_TOWER_CIBUBUR", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SV", "flag": "Normal", "aging_days": 26, "plan": "12-Dec -> 19-Dec", "remarks": "Waiting SV CIAG"},
+{"bill": null, "du_id": "32CBN_0245_NEW", "site_name": "DMT_PESANGGRAHANMG", "region": "West Java", "subcon": "Namsa Insan Mulia", "type": "SV", "flag": "Normal", "aging_days": 12, "plan": "22-Dec", "remarks": null},
+{"bill": null, "du_id": "32BDG_0584_NEW", "site_name": "PTI_RAYA_PANGALENGAN_NEGLASARI_BANJARAN", "region": "West Java", "subcon": "Namsa Insan Mulia", "type": "SV", "flag": "Normal", "aging_days": 12, "plan": "22-Dec", "remarks": null},
+{"bill": null, "du_id": "32BKS_0124_CSG", "site_name": "CMI_MARGA_MULYA", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Overdue", "aging_days": 20, "plan": "13-Dec -> 19-Dec", "remarks": "Change priority; need STR candidate"},
+{"bill": null, "du_id": "32BKS_0167_CSG", "site_name": "PTI_RENGASBENDUNG", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Overdue", "aging_days": 20, "plan": "12-Dec -> 19-Dec", "remarks": "Change priority; need STR candidate"},
+{"bill": null, "du_id": "32BKS_0350_CSG", "site_name": "DMT_KEMANGSARI", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SV", "flag": "Overdue", "aging_days": 29, "plan": "12-Dec -> 21-Dec", "remarks": "Fake RFI; STR release"},
+{"bill": null, "du_id": "36TNG_0541_NEW", "site_name": "PTI_LEBANON_TGX", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 22, "plan": "14-Dec -> 21-Dec", "remarks": "Commcase; need candidate STR"},
+{"bill": null, "du_id": "35LMJ_0026_NEW", "site_name": "PTI_TEMPEH_LUMAJANG", "region": "East Java", "subcon": "ZMG Telekomunikasi Servise Indonesia", "type": "SV", "flag": "Overdue", "aging_days": 21, "plan": "7-Dec -> 11-Dec", "remarks": "Commcase just clear; team sequence"},
+{"bill": null, "du_id": "32BGR_0092_CSG", "site_name": "PTI_PALASARI_BOGOR", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Overdue", "aging_days": 20, "plan": "11-Dec -> 21-Dec", "remarks": "Change priority; need STR candidate"},
+{"bill": null, "du_id": "32BKS_0163_CSG", "site_name": "CMI_SARLOJI", "region": "JABO", "subcon": "Adyawinsa Telecommunication & Electrical", "type": "SV", "flag": "Overdue", "aging_days": 30, "plan": "12-Dec -> 19-Dec", "remarks": "Commcase clear; fake RFS; need STR candidate"},
+{"bill": null, "du_id": "32DPK_0277_NEW", "site_name": "DMT_RADIORAYADEPOK", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SV", "flag": "Overdue", "aging_days": 15, "plan": "14-Dec -> 21-Dec", "remarks": "Waiting SV CIAG"},
+{"bill": null, "du_id": "36SRG_0119_NEW", "site_name": "TBG_KENDAYAKANKRAGILAN", "region": "JABO", "subcon": "Youpeng Informasi Teknologi", "type": "SV", "flag": "Normal", "aging_days": 14, "plan": "12-Dec -> 19-Dec", "remarks": "Waiting SV CIAG"},
+{"bill": null, "du_id": "32BGR_0313_CSG", "site_name": "TBG_DRAMAGA_LINGGABUANA", "region": "JABO", "subcon": "Adyawinsa Telecommunication & Electrical", "type": "SV", "flag": "Normal", "aging_days": 15, "plan": "12-Dec -> 19-Dec", "remarks": "Waiting Wireless installation"},
+{"bill": null, "du_id": "32BGR_0397_NEW", "site_name": "TBG_PERUMAHAN_CITEUREP", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SV", "flag": "Normal", "aging_days": 15, "plan": "14-Dec -> 19-Dec", "remarks": "Waiting SV CIAG"},
+{"bill": null, "du_id": "35BJN_0075_NEW", "site_name": "TBG_MORI", "region": "East Java", "subcon": "Multi Piranti Jaya", "type": "SV", "flag": "Warning", "aging_days": 13, "plan": "12-Dec -> 21-Dec", "remarks": "Commcase; need STR candidate"},
+{"bill": null, "du_id": "32BKS_0502_NEW", "site_name": "TBG_GARDU", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SV", "flag": "Normal", "aging_days": 15, "plan": "14-Dec -> 19-Dec", "remarks": "Waiting SV CIAG"},
+{"bill": null, "du_id": "32BKS_0498_NEW", "site_name": "TBG_PULOPUTER", "region": "JABO", "subcon": "ZMG Telekomunikasi Servise Indonesia", "type": "SV", "flag": "Normal", "aging_days": 14, "plan": "21-Dec", "remarks": null},
+{"bill": null, "du_id": "32IDM_0085_CSG", "site_name": "Terisi Indramayu", "region": "West Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Warning", "aging_days": 41, "plan": "10-Dec  -> 18-Dec", "remarks": "Site issue; commcase; STR release"},
+{"bill": null, "du_id": "32BDG_0639_CSG", "site_name": "DMT_PAMECELAN_TONGGOH_LEMBANG", "region": "West Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Warning", "aging_days": 31, "plan": "12-Dec -> 19-Dec", "remarks": "Waiting SVQC & SV CIAG"},
+{"bill": null, "du_id": "32BDG_0595_CSG", "site_name": "PTI_LANUD_SULAEMAN", "region": "West Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Warning", "aging_days": 31, "plan": "12-Dec -> 20-Dec", "remarks": "Access issue; need STR candidate"},
+{"bill": null, "du_id": "32BDG_0495_CSG", "site_name": "TBG_CISIRUNG_CANGKUANGKULON", "region": "West Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Warning", "aging_days": 31, "plan": "12-Dec -> 20-Dec", "remarks": "Access issue; need STR candidate"},
+{"bill": null, "du_id": "32BDG_0509_CSG", "site_name": "TBG_M_TOHA", "region": "West Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Warning", "aging_days": 21, "plan": "9-Dec -> 18-Dec", "remarks": "Commcase just clear"},
+{"bill": null, "du_id": "32BDG_0597_CSG", "site_name": "PTI_SDNTENJOLAYAEMPAT", "region": "West Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 11, "plan": "14-Dec -> 20-Dec", "remarks": null},
+{"bill": null, "du_id": "35GSK_0043_NEW", "site_name": "TBG_RUSUNAWA_KEBOMAS", "region": "East Java", "subcon": "Multi Piranti Jaya", "type": "SV", "flag": "Warning", "aging_days": 11, "plan": "10-Dec -> 21-Dec", "remarks": "Team sequence"},
+{"bill": null, "du_id": "32BDG_0525_CSG", "site_name": "TBG_LEBAKMUNCANG_CISONDARI", "region": "West Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 11, "plan": "15-Dec -> 19-Dec", "remarks": null},
+{"bill": null, "du_id": "32BDG_0670_CSG", "site_name": "DMT_CIPATAT_CIPATAT", "region": "West Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 13, "plan": "17-Dec -> 19-Dec", "remarks": null},
+{"bill": null, "du_id": "35SDA_0306_CSG", "site_name": "CMI_SEDATI", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 9, "plan": "Need plan", "remarks": null},
+{"bill": null, "du_id": "35SDA_0382_CSG", "site_name": "DMT_KH_SULAIMAN", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 9, "plan": "Need plan", "remarks": null},
+{"bill": null, "du_id": "32BDG_0209_CSG", "site_name": "CMI_CIPATAT_CIPATAT", "region": "West Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 13, "plan": "17-Dec -> 20-Dec", "remarks": null},
+{"bill": null, "du_id": "32KNG_0036_CSG", "site_name": "PTI_LENGKONG_GARAWANGI", "region": "West Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 13, "plan": "16-Dec -> 20-Dec", "remarks": null},
+{"bill": null, "du_id": "32CJR_0044_CSG", "site_name": "TBG_CIPANAS_CIPANAS", "region": "West Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 11, "plan": "24-Dec", "remarks": null},
+{"bill": null, "du_id": "32BDG_0521_CSG", "site_name": "TBG_GUNUNGLEUTIK_CIPARAY", "region": "West Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 4, "plan": "23-Dec", "remarks": null},
+{"bill": null, "du_id": "32BDG_0305_CSG", "site_name": "TBG_CIUYAH", "region": "West Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 11, "plan": "17-Dec", "remarks": null},
+{"bill": null, "du_id": "32SMD_0017_CSG", "site_name": "TBG_PAMAGUR", "region": "West Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 4, "plan": "23-Dec", "remarks": null},
+{"bill": null, "du_id": "32BDG_0687_CSG", "site_name": "TBG_IBUN_MAJALAYA", "region": "West Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 4, "plan": "23-Dec", "remarks": null},
+{"bill": null, "du_id": "32KWG_0104_CSG", "site_name": "DMT_PANGGULAH_UTR", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SV", "flag": "Normal", "aging_days": 29, "plan": "13-Dec -> 19-Dec", "remarks": "FO issue; STR release"},
+{"bill": null, "du_id": "32BKS_0423_CSG", "site_name": "TBG_BABELAN_KOTA_2", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 12, "plan": "14-Dec -> 21-Dec", "remarks": "Commcase; need STR candidate"},
+{"bill": null, "du_id": "36TNG_0541_CSG", "site_name": "PTI_LEBANON_TGX", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 12, "plan": "16-Dec -> 21-Dec", "remarks": "Commcase; need STR candidate"},
+{"bill": null, "du_id": "32BKS_0431_CSG", "site_name": "TBG_PERUMAHAN_ASRI_PRATAMA_CIKARANG", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 20, "plan": "16-Dec -> 21-Dec", "remarks": "Fake RFS"},
+{"bill": null, "du_id": "32DPK_0283_NEW", "site_name": "DMT_CANDISWANGAN", "region": "JABO", "subcon": "Innovis Services Indonesia", "type": "SV", "flag": "Normal", "aging_days": 8, "plan": "21-Dec", "remarks": null},
+{"bill": null, "du_id": "32BKS_0617_NEW", "site_name": "TBG_MUKTIWARI", "region": "JABO", "subcon": "Teknologi Digital Terpadu", "type": "SV", "flag": "Normal", "aging_days": 13, "plan": "21-Dec", "remarks": null},
+{"bill": null, "du_id": "32BGR_0310_NEW", "site_name": "TBG_SINGASARI_JONGGOL", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 12, "plan": "22-Dec", "remarks": null},
+{"bill": null, "du_id": "35GSK_0029_CSG", "site_name": "DMT_DAHANREJO", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 7, "plan": "Need plan", "remarks": null},
+{"bill": null, "du_id": "32BKS_0453_NEW", "site_name": "TBG_PENDIDIKAN_MANGUN_JAYA", "region": "JABO", "subcon": "Bach Multi Infrastruktur", "type": "SV", "flag": "Normal", "aging_days": 20, "plan": "19-Dec", "remarks": "Team sequence"},
+{"bill": null, "du_id": "32BKS_0379_CSG", "site_name": "PTI_HTONGO_JATI_KRAMAT_BEKASI", "region": "JABO", "subcon": "Multi Piranti Jaya", "type": "SV", "flag": "Normal", "aging_days": 15, "plan": "21-Dec", "remarks": "Waiting FO readiness"},
+{"bill": null, "du_id": "32BGR_0232_CSG", "site_name": "CMI_UNITEX", "region": "JABO", "subcon": "Multi Piranti Jaya", "type": "SV", "flag": "Normal", "aging_days": 13, "plan": "21-Dec", "remarks": "Waiting FO readiness"},
+{"bill": null, "du_id": "32DPK_0171_CSG", "site_name": "CMI_DEPOK_SAWANGAN_BEDAHAN", "region": "JABO", "subcon": "Multi Piranti Jaya", "type": "SV", "flag": "Normal", "aging_days": 13, "plan": "21-Dec", "remarks": "Waiting FO readiness"},
+{"bill": null, "du_id": "32CJR_0066_CSG", "site_name": "CMI_CIPEUYEUM_BDG", "region": "West Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 4, "plan": "23-Dec", "remarks": null},
+{"bill": null, "du_id": "32BDG_0547_CSG", "site_name": "TBG_PANANJUNG", "region": "West Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 4, "plan": "23-Dec", "remarks": null},
+{"bill": null, "du_id": "31JKS_0184_NEW", "site_name": "PTI_ISTIQOMAH_TGLPARANG_JSX", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SV", "flag": "Normal", "aging_days": 26, "plan": "19-Dec", "remarks": "Swap not yet ready; need STR candidate"},
+{"bill": null, "du_id": "32BGR_0210_CSG", "site_name": "TBG_CUMANDALA_KRADENAN", "region": "JABO", "subcon": "Adyawinsa Telecommunication & Electrical", "type": "SV", "flag": "Overdue", "aging_days": 15, "plan": "18-Dec", "remarks": "Waiting SV CIAG"},
+{"bill": null, "du_id": "31JKB_0220_NEW", "site_name": "TBG_DHARMA_PERMAI", "region": "JABO", "subcon": "Teknologi Digital Terpadu", "type": "SV", "flag": "Normal", "aging_days": 6, "plan": "21-Dec", "remarks": null},
+{"bill": null, "du_id": "31JKB_0204_NEW", "site_name": "TBG_HAJI_KASAM", "region": "JABO", "subcon": "Teknologi Digital Terpadu", "type": "SV", "flag": "Normal", "aging_days": 6, "plan": "21-Dec", "remarks": null},
+{"bill": null, "du_id": "32BGR_0178_NEW", "site_name": "DMT_SETAPAK_32", "region": "JABO", "subcon": "Innovis Services Indonesia", "type": "SV", "flag": "Normal", "aging_days": 7, "plan": "22-Dec", "remarks": null},
+{"bill": null, "du_id": "32BKS_0336_CSG", "site_name": "CMI_DUKUH_ZAMRUD", "region": "JABO", "subcon": "Adyawinsa Telecommunication & Electrical", "type": "SV", "flag": "Warning", "aging_days": 7, "plan": "21-Dec", "remarks": "Need maintain M05"},
+{"bill": null, "du_id": "36TNG_0663_CSG", "site_name": "PTI_SARAKAN", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 7, "plan": "23-Dec", "remarks": null},
+{"bill": null, "du_id": "36TNG_0561_NEW", "site_name": "PTI_JATIMULYA_KOSAMBI", "region": "JABO", "subcon": "Mitra Karsa Utama", "type": "SV", "flag": "Normal", "aging_days": 29, "plan": "18-Dec", "remarks": "Commcase clear; waiting SV CIAG"},
+{"bill": null, "du_id": "32BGR_0381_NEW", "site_name": "DMT_SUKAMAJAYA", "region": "JABO", "subcon": "Innovis Services Indonesia", "type": "SV", "flag": "Normal", "aging_days": 7, "plan": "23-Dec", "remarks": null},
+{"bill": null, "du_id": "35BTU_0039_NEW", "site_name": "DMT_SONGGOKERTO", "region": "East Java", "subcon": "DHL Supply Chain Indonesia", "type": "SV", "flag": "Normal", "aging_days": 8, "plan": "Need plan", "remarks": null},
+{"bill": null, "du_id": "32DPK_0225_NEW", "site_name": "TBG_CIJANTUNG", "region": "JABO", "subcon": "Mitra Karsa Utama", "type": "SV", "flag": "Normal", "aging_days": 20, "plan": "18-Dec", "remarks": "Waiting SV CIAG"},
+{"bill": null, "du_id": "32BDG_0690_CSG", "site_name": "TBG_RAWABOGO_CISONDARI", "region": "West Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 4, "plan": "23-Dec", "remarks": null},
+{"bill": null, "du_id": "32BDG_0529_CSG", "site_name": "TBG_PACET_KERTASARI", "region": "West Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 4, "plan": "23-Dec", "remarks": null},
+{"bill": null, "du_id": "32BDG_0613_NEW", "site_name": "PTI_LAKSANAMEKAR_PADALARANG", "region": "West Java", "subcon": "Multi Piranti Jaya", "type": "SV", "flag": "Normal", "aging_days": 4, "plan": "23-Dec", "remarks": null},
+{"bill": null, "du_id": "32SKB_0018_CSG", "site_name": "CMI_BBKNSATU_SUK", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Normal", "aging_days": 14, "plan": "12-Dec -> 20-Dec", "remarks": "Waiting cabinet to continue SVQC"},
+{"bill": null, "du_id": "32CJR_0050_CSG", "site_name": "CMI_KARANGTENGAH", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Normal", "aging_days": 14, "plan": "12-Dec -> 20-Dec", "remarks": "Waiting cabinet to continue SVQC"},
+{"bill": null, "du_id": "32BKS_0366_CSG", "site_name": "PTI_MUSTIKA_SARI", "region": "JABO", "subcon": "Multi Piranti Jaya", "type": "SV", "flag": "Warning", "aging_days": 4, "plan": "21-Dec", "remarks": "Need maintain M05"},
+{"bill": null, "du_id": "31JKS_0194_NEW", "site_name": "DMT_GUDANGKESENIANGKEBONBARU", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SV", "flag": "Normal", "aging_days": 4, "plan": "22-Dec", "remarks": null},
+{"bill": null, "du_id": "32BKS_0333_NEW", "site_name": "CMI_BABELAN", "region": "JABO", "subcon": "Bach Multi Infrastruktur", "type": "SV", "flag": "Normal", "aging_days": 4, "plan": "21-Dec", "remarks": null},
+{"bill": null, "du_id": "32BGR_0245_CSG", "site_name": "CMI_SUMADI_CIBINONG", "region": "JABO", "subcon": "Adyawinsa Telecommunication & Electrical", "type": "SV", "flag": "Normal", "aging_days": 4, "plan": "21-Dec", "remarks": null},
+{"bill": null, "du_id": "32DPK_0180_CSG", "site_name": "DMT_RANGKAPAN_JAYA_LAMA", "region": "JABO", "subcon": "Multi Piranti Jaya", "type": "SV", "flag": "Normal", "aging_days": 7, "plan": "21-Dec", "remarks": null},
+{"bill": null, "du_id": "31JKT_0170_NEW", "site_name": "DMT_RAWA_KUNING_CAKUNG", "region": "JABO", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Normal", "aging_days": 2, "plan": "22-Dec", "remarks": null},
+{"bill": null, "du_id": "32SKB_0001_CSG", "site_name": "CMI_BABAKAN", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Normal", "aging_days": 14, "plan": "12-Dec -> 20-Dec", "remarks": "Waiting cabinet to continue SVQC"},
+{"bill": null, "du_id": "32CJR_0022_CSG", "site_name": "TBG_KARANGTENGAH", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Normal", "aging_days": 14, "plan": "12-Dec -> 20-Dec", "remarks": "Waiting cabinet to continue SVQC"},
+{"bill": null, "du_id": "32SKB_0091_CSG", "site_name": "CMI_PASIRHALANG", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Normal", "aging_days": 14, "plan": "12-Dec -> 20-Dec", "remarks": "Waiting cabinet to continue SVQC"},
+{"bill": null, "du_id": "32SKB_0044_CSG", "site_name": "TBG_DESA_PARUNGKUDA_RELOC", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Normal", "aging_days": 14, "plan": "12-Dec -> 20-Dec", "remarks": "Waiting cabinet to continue SVQC"},
+{"bill": null, "du_id": "32SKB_0022_CSG", "site_name": "PTI_MEKARSARI CICURUG", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Normal", "aging_days": 11, "plan": "12-Dec -> 20-Dec", "remarks": "Waiting cabinet to continue SVQC"},
+{"bill": null, "du_id": "35SBY_0215_CSG", "site_name": "TBG_KENJERAN", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Warning", "aging_days": 3, "plan": "21-Dec", "remarks": "Need maintain M05"},
+{"bill": null, "du_id": "32IDM_0146_NEW", "site_name": "TBG_LOBENER", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Normal", "aging_days": 11, "plan": "12-Dec -> 20-Dec", "remarks": "Waiting cabinet to continue SVQC"},
+{"bill": null, "du_id": "35SBY_0187_CSG", "site_name": "PTI_KALIJUDAN_MULYOREJO", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Warning", "aging_days": 3, "plan": "21-Dec", "remarks": "Need maintain M05"},
+{"bill": null, "du_id": "31JKP_0031_NEW", "site_name": "TBG_TBG_CEMPAKA_WANGI", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SV", "flag": "Normal", "aging_days": 5, "plan": "23-Dec", "remarks": null},
+{"bill": null, "du_id": "32BGR_0267_NEW", "site_name": "DMT_DR_SEMERU_LOJI", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SV", "flag": "Normal", "aging_days": 4, "plan": "24-Dec", "remarks": null},
+{"bill": null, "du_id": "31JKS_0275_NEW", "site_name": "TBG_RAGUNANPASARMINGGU", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SV", "flag": "Normal", "aging_days": 5, "plan": "24-Dec", "remarks": null},
+{"bill": null, "du_id": "31JKU_0010_NEW", "site_name": "TBG_GRIYA_INTI_SENTOSA", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SV", "flag": "Normal", "aging_days": 5, "plan": "24-Dec", "remarks": null},
+{"bill": null, "du_id": "31JKP_0118_NEW", "site_name": "PTI_KOMPLEK_ANGKASA_POLRI_I", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SV", "flag": "Normal", "aging_days": 5, "plan": "23-Dec", "remarks": null},
+{"bill": null, "du_id": "35GSK_0070_CSG", "site_name": "DMT_BUNGAHBUNGAH3", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Warning", "aging_days": 3, "plan": "21-Dec", "remarks": "Need maintain M05"},
+{"bill": null, "du_id": "31JKS_0199_NEW", "site_name": "DMT_CILANDAK", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SV", "flag": "Normal", "aging_days": 4, "plan": "22-Dec", "remarks": null},
+{"bill": null, "du_id": "32BKS_0321_NEW", "site_name": "PTI_JL._RAYA_SERANG_BEKASI", "region": "JABO", "subcon": "Bach Multi Infrastruktur", "type": "SV", "flag": "Normal", "aging_days": 2, "plan": "21-Dec", "remarks": null},
+{"bill": null, "du_id": "31JKS_0284_NEW", "site_name": "PTI_ABDUL_MADJID", "region": "JABO", "subcon": "Bach Multi Infrastruktur", "type": "SV", "flag": "Normal", "aging_days": 6, "plan": "22-Dec", "remarks": null},
+{"bill": null, "du_id": "36TNG_0625_CSG", "site_name": "TBG_JLKPCREWED", "region": "JABO", "subcon": "Adyawinsa Telecommunication & Electrical", "type": "SV", "flag": "Warning", "aging_days": 2, "plan": "22-Dec", "remarks": "Need maintain M05"},
+{"bill": null, "du_id": "32BGR_0127_CSG", "site_name": "TBG_RANCAMAYA", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 9, "plan": "23-Dec", "remarks": null},
+{"bill": null, "du_id": "32KWG_0004_CSG", "site_name": "TBG_KALIOYOD", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 9, "plan": "23-Dec", "remarks": null},
+{"bill": null, "du_id": "32BKS_0404_CSG", "site_name": "PTI_KAMPUNGGELO_CKR", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 12, "plan": "22-Dec", "remarks": null},
+{"bill": null, "du_id": "36TNG_0658_CSG", "site_name": "PTI_SANGIANG_KEC.SEPATAN", "region": "JABO", "subcon": "Multi Piranti Jaya", "type": "SV", "flag": "Normal", "aging_days": 2, "plan": "21-Dec", "remarks": null},
+{"bill": null, "du_id": "36TNG_0589_CSG", "site_name": "TBG_TELUK_NAGA", "region": "JABO", "subcon": "Multi Piranti Jaya", "type": "SV", "flag": "Normal", "aging_days": 2, "plan": "21-Dec", "remarks": null},
+{"bill": null, "du_id": "32BKS_0356_CSG", "site_name": "DMT_JALAN_BOSIH_MC_D_GF", "region": "JABO", "subcon": "Multi Piranti Jaya", "type": "SV", "flag": "Normal", "aging_days": 4, "plan": "21-Dec", "remarks": null},
+{"bill": null, "du_id": "35JMR_0023_CSG", "site_name": "TBG_KEBONSARI_2", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 7, "plan": "Need plan", "remarks": null},
+{"bill": null, "du_id": "35JMR_0027_CSG", "site_name": "TBG_KALIWATES_1", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 7, "plan": "Need plan", "remarks": null},
+{"bill": null, "du_id": "32IDM_0149_NEW", "site_name": "CMI_BANKIR", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Normal", "aging_days": 6, "plan": "24-Dec", "remarks": null},
+{"bill": null, "du_id": "36TNG_0746_NEW", "site_name": "PTI_SETIA_121", "region": "JABO", "subcon": "Computer Automasi Digital Solusindo", "type": "SV", "flag": "Normal", "aging_days": 2, "plan": "22-Dec", "remarks": null},
+{"bill": null, "du_id": "31JKS_0279_NEW", "site_name": "PTI_SAHARJO_FLYOVER", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SV", "flag": "Normal", "aging_days": 4, "plan": "22-Dec", "remarks": null},
+{"bill": null, "du_id": "32DPK_0187_CSG", "site_name": "PTI_RAWA_PULE", "region": "JABO", "subcon": "Adyawinsa Telecommunication & Electrical", "type": "SV", "flag": "Normal", "aging_days": 2, "plan": "22-Dec", "remarks": null},
+{"bill": null, "du_id": "35GSK_0038_NEW", "site_name": "PTI_PONGANGAN", "region": "East Java", "subcon": "Multi Piranti Jaya", "type": "SV", "flag": "Normal", "aging_days": 2, "plan": "Need plan", "remarks": null},
+{"bill": null, "du_id": "36TNG_0500_NEW", "site_name": "PTI_SUPERINDO_PAMULANG", "region": "JABO", "subcon": "Bach Multi Infrastruktur", "type": "SV", "flag": "Normal", "aging_days": 2, "plan": "22-Dec", "remarks": null},
+{"bill": null, "du_id": "32IDM_0092_NEW", "site_name": "DMT_IND361_SEWA_B2S_42", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Normal", "aging_days": 2, "plan": "22-Dec", "remarks": null},
+{"bill": null, "du_id": "32BDG_0085_CSG", "site_name": "TBG_PANENJOAN", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Normal", "aging_days": 7, "plan": "24-Dec", "remarks": null},
+{"bill": null, "du_id": "31JKT_0273_NEW", "site_name": "CMI_DUREN_SAWIT_1", "region": "JABO", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Normal", "aging_days": 2, "plan": "22-Dec", "remarks": null},
+{"bill": null, "du_id": "32BDG_0317_CSG", "site_name": "CMI_CILAME", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Warning", "aging_days": 7, "plan": "20-Dec", "remarks": "Need maintain M05"},
+{"bill": null, "du_id": "32BDG_0582_CSG", "site_name": "PTI_SELACAU_SOREANG", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Normal", "aging_days": 9, "plan": "24-Dec", "remarks": null},
+{"bill": null, "du_id": "32CBN_0241_NEW", "site_name": "CMI_BOBOS", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Normal", "aging_days": 6, "plan": "24-Dec", "remarks": null},
+{"bill": null, "du_id": "32SMD_0034_CSG", "site_name": "DMT_CIMANGGUNGMD", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Normal", "aging_days": 7, "plan": "24-Dec", "remarks": null},
+{"bill": null, "du_id": "32BDG_0440_NEW", "site_name": "DMT_CISEAH_DARAULIN", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Normal", "aging_days": 2, "plan": "22-Dec", "remarks": null},
+{"bill": null, "du_id": "32BDG_0348_CSG", "site_name": "TBG_SUKA_GALIH", "region": "West Java", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Warning", "aging_days": 5, "plan": "20-Dec", "remarks": "Need maintain M05"},
+{"bill": null, "du_id": "32CJR_0065_NEW", "site_name": "CMI_CIBODAS", "region": "West Java", "subcon": "ZMG Telekomunikasi Servise Indonesia", "type": "SV", "flag": "Normal", "aging_days": 16, "plan": "14-Dec -> 20-Dec", "remarks": "Commcase; need STR candidate"},
+{"bill": null, "du_id": "32BKS_0553_NEW", "site_name": "PTI_CAMAT_JATIASIH", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 2, "plan": "24-Dec", "remarks": null},
+{"bill": null, "du_id": "36TNG_0133_NEW", "site_name": "TBG_MCP_TNG_PAKOJAN_2", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 6, "plan": "24-Dec", "remarks": null},
+{"bill": null, "du_id": "31JKU_0132_NEW", "site_name": "DMT_RE_MARTADINATA_1", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 5, "plan": "24-Dec", "remarks": null},
+{"bill": null, "du_id": "32BGR_0149_NEW", "site_name": "TBG_PANGRANGOMALABARMW", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 6, "plan": "25-Dec", "remarks": null},
+{"bill": null, "du_id": "31JKU_0079_NEW", "site_name": "TBG_GADING_PUTIH", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 5, "plan": "25-Dec", "remarks": null},
+{"bill": null, "du_id": "31JKT_0049_NEW", "site_name": "CMI_SITE_PONDOK_KELAPA", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 6, "plan": "25-Dec", "remarks": null},
+{"bill": null, "du_id": "32BDG_0461_NEW", "site_name": "PTI_SUKASARI_PAMEUNGPEUK_BANDUNG", "region": "West Java", "subcon": "ZMG Telekomunikasi Servise Indonesia", "type": "SV", "flag": "Warning", "aging_days": 1, "plan": "20-Dec", "remarks": "Need maintain M05"},
+{"bill": null, "du_id": "32BKS_0406_CSG", "site_name": "TBG_VILLA_LATIRASA", "region": "JABO", "subcon": "Multi Piranti Jaya", "type": "SV", "flag": "Normal", "aging_days": 4, "plan": "21-Dec", "remarks": null},
+{"bill": null, "du_id": "32BGR_0070_CSG", "site_name": "TBG_BOJONGBARU1MW", "region": "JABO", "subcon": "Multi Piranti Jaya", "type": "SV", "flag": "Normal", "aging_days": 4, "plan": "21-Dec", "remarks": null},
+{"bill": null, "du_id": "32BKS_0408_CSG", "site_name": "TBG_JATISAMPURNA", "region": "JABO", "subcon": "Multi Piranti Jaya", "type": "SV", "flag": "Normal", "aging_days": 4, "plan": "21-Dec", "remarks": null},
+{"bill": null, "du_id": "32DPK_0249_CSG", "site_name": "PTI_MARUYUNG_DEPOK", "region": "JABO", "subcon": "Multi Piranti Jaya", "type": "SV", "flag": "Normal", "aging_days": 2, "plan": "21-Dec", "remarks": null},
+{"bill": null, "du_id": "31JKB_0219_NEW", "site_name": "TBG_GANG_LANGGAR", "region": "JABO", "subcon": "Teknologi Digital Terpadu", "type": "SV", "flag": "Normal", "aging_days": 2, "plan": "23-Dec", "remarks": null},
+{"bill": null, "du_id": "35LMJ_0026_CSG", "site_name": "PTI_TEMPEH_LUMAJANG", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": null, "plan": "Need plan", "remarks": null},
+{"bill": null, "du_id": "32SMD_0042_NEW", "site_name": "TBG_CIRANGGANIS", "region": "West Java", "subcon": "ZMG Telekomunikasi Servise Indonesia", "type": "SV", "flag": "Normal", "aging_days": 13, "plan": "24-Dec", "remarks": null},
+{"bill": null, "du_id": "31JKU_0061_NEW", "site_name": "PTI_KEBON_BAWANG", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Warning", "aging_days": 6, "plan": "26-Dec", "remarks": "Waiting SV CIAG"},
+{"bill": null, "du_id": "32BKS_0355_NEW", "site_name": "DMT_KP,_RAWA_SAPI", "region": "JABO", "subcon": "Mitra Karsa Utama", "type": "SV", "flag": "Normal", "aging_days": null, "plan": "22-Dec", "remarks": null},
+{"bill": null, "du_id": "31JKT_0214_NEW", "site_name": "TBG_PULO_ASEM", "region": "JABO", "subcon": "Poca Jaringan Solusi", "type": "SV", "flag": "Normal", "aging_days": 2, "plan": "22-Dec", "remarks": null},
+{"bill": null, "du_id": "31JKP_0125_NEW", "site_name": "TBG_DIPONEGORO", "region": "JABO", "subcon": "Intisel Prodaktifakom", "type": "SV", "flag": "Normal", "aging_days": 4, "plan": "23-Dec", "remarks": null},
+{"bill": null, "du_id": "32BGR_0265_NEW", "site_name": "CMI_JENDERAL_SUDIRMAN", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 5, "plan": "26-Dec", "remarks": null},
+{"bill": null, "du_id": "36TNG_0661_NEW", "site_name": "PTI_KP.BELIMBING_KOSAMBI", "region": "JABO", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": 6, "plan": "26-Dec", "remarks": null},
+{"bill": null, "du_id": "35KDR_0146_CSG", "site_name": "PTI_DESAJAJAR_KDR", "region": "East Java", "subcon": "China Comservice Indonesia", "type": "SV", "flag": "Normal", "aging_days": null, "plan": "Need plan", "remarks": null},
+{"bill": null, "du_id": "32BDG_0544_NEW", "site_name": "TBG_JLRAJAMANDALA", "region": "West Java", "subcon": "ZMG Telekomunikasi Servise Indonesia", "type": "SV", "flag": "Warning", "aging_days": 6, "plan": "20-Dec", "remarks": "Need maintain M05"},
+{"bill": null, "du_id": "32BDG_0348_NEW", "site_name": "IBS SUKA GALIH", "region": "West Java", "subcon": "Intisel Prodaktifakom", "type": "SV", "flag": "Normal", "aging_days": 26, "plan": "10-Dec -> 20-Dec", "remarks": "Waiting SV CIAG"},
+{"bill": null, "du_id": "31JKB_0213_NEW", "site_name": "TBG_KAMAL_MUARA", "region": "JABO", "subcon": "Teknologi Digital Terpadu", "type": "SV", "flag": "Normal", "aging_days": 6, "plan": "22-Dec", "remarks": null},
+{"bill": null, "du_id": "32BKS_0531_NEW", "site_name": "PTI_CIJENGKOL_BT_GEBANG", "region": "JABO", "subcon": "Bach Multi Infrastruktur", "type": "SV", "flag": "Normal", "aging_days": 2, "plan": "23-Dec", "remarks": null},
+{"bill": null, "du_id": "36TNG_0605_NEW", "site_name": "TBG_SETIA_BUDI_INDAH", "region": "JABO", "subcon": "Teknologi Digital Terpadu", "type": "SV", "flag": "Normal", "aging_days": 2, "plan": "23-Dec", "remarks": null}
+]};
+
+</script>
+<script>
+{
+  const DATA = window.WB_DATA || {rows: [], source: 'no data.js found'};
+  const ROWS = DATA.rows;
+  const DEF = 'West Java';
+  const $ = (id) => document.getElementById(id);
+  const st = {region: ROWS.some((r) => r.region === DEF) ? DEF : (ROWS[0]?.region || ''), status: 'wo', type: 'all', sub: ''};
+  const inReg = () => ROWS.filter((r) => r.region === st.region);
+  const rank = {Overdue: 0, Warning: 1, Normal: 2};
+
+  $('src').textContent = DATA.source;
+  const regs = [...new Set(ROWS.map((r) => r.region))].filter(Boolean).sort();
+  $('region').replaceChildren(...regs.map((r) => new Option(r, r)));
+  $('region').value = st.region;
+
+  const pick = () => inReg().filter((r) =>
+    (st.status === 'all' || (st.status === 'wo' ? r.flag === 'Overdue' || r.flag === 'Warning' : r.flag === st.status)) &&
+    (st.type === 'all' || r.type === st.type) &&
+    (!st.sub || r.subcon === st.sub)
+  ).sort((a, b) => (rank[a.flag] ?? 3) - (rank[b.flag] ?? 3) || (b.aging_days ?? -1) - (a.aging_days ?? -1) || a.du_id.localeCompare(b.du_id));
+
+  const line = (r) => [r.du_id, r.site_name ?? '', r.type, r.flag ?? ''].join('\t');
+  const show = (ok, n) => {
+    document.querySelector('.okmsg').hidden = !ok;
+    document.querySelector('.nomsg').hidden = ok;
+    if (n != null) $('copied-n').textContent = n;
+  };
+  const copyText = async (text, n) => {
+    try { await navigator.clipboard.writeText(text); show(true, n); $('copytxt').hidden = true; }
+    catch (e) { show(false); const t = $('copytxt'); t.value = text; t.hidden = false; t.focus(); t.select(); }
+  };
+
+  const td = (v, cls) => { const c = document.createElement('td'); if (cls) c.className = cls; c.textContent = v ?? '–'; return c; };
+
+  function drawSummary() {
+    const rows = inReg();
+    const n = (f) => rows.filter(f).length;
+    const k = {total: rows.length, ss: n((r) => r.type === 'SS'), sv: n((r) => r.type === 'SV'), od: n((r) => r.flag === 'Overdue'), wr: n((r) => r.flag === 'Warning')};
+    $('regname').textContent = st.region;
+    for (const key of Object.keys(k)) { $('k-' + key).textContent = k[key]; $('l-' + key).textContent = k[key]; }
+
+    const m = new Map();
+    for (const r of rows) {
+      const o = m.get(r.subcon) || {subcon: r.subcon, ss: 0, sv: 0, total: 0, normal: 0, warning: 0, overdue: 0};
+      o[r.type === 'SS' ? 'ss' : 'sv']++; o.total++; o[(r.flag || 'Normal').toLowerCase()]++;
+      m.set(r.subcon, o);
+    }
+    const subs = [...m.values()].sort((a, b) => b.total - a.total || a.subcon.localeCompare(b.subcon));
+    const max = Math.max(1, ...subs.map((s) => s.total));
+    $('bars').replaceChildren(...subs.map((r) => {
+      const row = document.createElement('div'); row.className = 'row';
+      const nm = document.createElement('div'); nm.className = 'name'; nm.textContent = r.subcon;
+      const tr = document.createElement('div'); tr.className = 'track';
+      const sk = document.createElement('div'); sk.className = 'stack'; sk.style.width = `calc((100% - 130px) * ${r.total / max})`;
+      for (const [key, col] of [['ss', 'var(--ss)'], ['sv', 'var(--sv)']]) {
+        if (!r[key]) continue;
+        const seg = document.createElement('div'); seg.style.width = `${(r[key] / r.total) * 100}%`; seg.style.background = col;
+        seg.textContent = r[key]; seg.title = `${key.toUpperCase()}: ${r[key]}`; sk.append(seg);
+      }
+      const tot = document.createElement('div'); tot.className = 'tot'; tot.textContent = r.total;
+      if (r.overdue) { const b = document.createElement('b'); b.textContent = ` · ${r.overdue} OD`; tot.append(b); }
+      if (r.warning) { const e = document.createElement('em'); e.textContent = ` · ${r.warning} W`; tot.append(e); }
+      tr.append(sk, tot); row.append(nm, tr); return row;
+    }));
+    if (!subs.length) $('bars').textContent = 'No items in this region.';
+    $('subtable').replaceChildren(...subs.map((r) => {
+      const t = document.createElement('tr');
+      for (const key of ['subcon', 'ss', 'sv', 'total', 'normal', 'warning', 'overdue']) t.append(td(r[key], key === 'subcon' ? '' : 'n'));
+      return t;
+    }));
+
+    if (st.sub && !m.has(st.sub)) st.sub = '';
+    $('f-sub').replaceChildren(new Option('All subcons', ''), ...[...m.keys()].sort().map((s) => new Option(s, s)));
+    $('f-sub').value = st.sub;
+  }
+
+  function drawAlerts() {
+    document.querySelector('.okmsg').hidden = true;
+    document.querySelector('.nomsg').hidden = true;
+    $('copytxt').hidden = true;
+    const rows = pick();
+    $('alerts').replaceChildren(...rows.map((r) => {
+      const t = document.createElement('tr');
+      const s = document.createElement('td'); const p = document.createElement('span'); p.className = `pill ${r.flag}`; p.textContent = r.flag; s.append(p);
+      const site = document.createElement('td');
+      const sp = document.createElement('span'); sp.className = 'site'; sp.textContent = r.site_name ?? '–';
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'rc'; b.textContent = 'Copy';
+      b.setAttribute('aria-label', `Copy ${r.du_id}, site name and status`);
+      b.addEventListener('click', () => copyText(line(r), 1));
+      site.append(sp, b);
+      t.append(s, td(r.type), td(r.du_id, 'du'), site, td(r.subcon), td(r.aging_days == null ? '–' : String(r.aging_days), 'n'), td(r.plan), td(r.remarks, 'muted'));
+      return t;
+    }));
+    $('alerts-empty').hidden = rows.length > 0;
+  }
+
+  $('region').addEventListener('change', (e) => { st.region = e.target.value; st.sub = ''; drawSummary(); drawAlerts(); });
+  $('f-status').addEventListener('change', (e) => { st.status = e.target.value; drawAlerts(); });
+  $('f-type').addEventListener('change', (e) => { st.type = e.target.value; drawAlerts(); });
+  $('f-sub').addEventListener('change', (e) => { st.sub = e.target.value; drawAlerts(); });
+  $('copy-all').addEventListener('click', () => { const rows = pick(); copyText(rows.map(line).join('\n'), rows.length); });
+
+  drawSummary(); drawAlerts();
+}
+</script>
+</body>
+</html>
