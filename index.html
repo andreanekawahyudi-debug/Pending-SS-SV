@@ -130,7 +130,6 @@ footer{color:var(--muted);font-size:13px}
         </select>
       </label>
       <label>Subcon<select id="f-sub"></select></label>
-      <label>Remarks<select id="f-rem"></select></label>
     </div>
     <div class="copy">
       <button type="button" class="hf-reset" id="hf-reset" hidden>Clear column filters</button>
@@ -341,12 +340,6 @@ window.WB_SNAPSHOTS = {"2026-12-23":{"source":"Pending Site Sign  Site Verify Su
     $('f-sub').replaceChildren(new Option('All subcons', ''), ...[...m.keys()].sort().map((s) => new Option(s, s)));
     $('f-sub').value = st.sub;
 
-    const rc = new Map();
-    for (const r of inReg()) { const k = r.remarks || NONE; rc.set(k, (rc.get(k) || 0) + 1); }
-    if (st.rem && !rc.has(st.rem)) st.rem = '';
-    const remOpts = [...rc.keys()].filter((k) => k !== NONE).sort().map((k) => new Option(`${k} (${rc.get(k)})`, k));
-    $('f-rem').replaceChildren(new Option('All remarks', ''), ...(rc.has(NONE) ? [new Option(`(No remarks) (${rc.get(NONE)})`, NONE)] : []), ...remOpts);
-    $('f-rem').value = st.rem;
   }
 
   function drawAlerts() {
@@ -377,7 +370,6 @@ window.WB_SNAPSHOTS = {"2026-12-23":{"source":"Pending Site Sign  Site Verify Su
   $('f-status').addEventListener('change', (e) => { st.status = e.target.value; drawAlerts(); });
   $('f-type').addEventListener('change', (e) => { st.type = e.target.value; drawAlerts(); });
   $('f-sub').addEventListener('change', (e) => { st.sub = e.target.value; drawAlerts(); });
-  $('f-rem').addEventListener('change', (e) => { st.rem = e.target.value; drawAlerts(); });
   $('copy-all').addEventListener('click', () => { const rows = pick(); copyText(rows.map(line).join('\n'), rows.length); });
 
   drawAll();
