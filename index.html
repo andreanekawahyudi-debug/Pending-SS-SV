@@ -108,6 +108,7 @@ footer{color:var(--muted);font-size:13px}
         </select>
       </label>
       <label>Subcon<select id="f-sub"></select></label>
+      <label>Remarks<select id="f-rem"></select></label>
     </div>
     <div class="copy">
       <button type="button" class="btn" id="copy-all">Copy DU ID, site name + status</button>
@@ -137,7 +138,7 @@ window.WB_SNAPSHOTS = {"2026-12-23":{"source":"Pending Site Sign  Site Verify Su
   const fmt = (iso) => { const [y, m, d] = iso.split('-'); return new Date(+y, m - 1, +d).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}); };
   const DEF = 'West Java';
   const $ = (id) => document.getElementById(id);
-  const st = {region: ROWS.some((r) => r.region === DEF) ? DEF : (ROWS[0]?.region || ''), status: 'wo', type: 'all', sub: ''};
+  const st = {region: ROWS.some((r) => r.region === DEF) ? DEF : (ROWS[0]?.region || ''), status: 'wo', type: 'all', sub: '', rem: ''};
   const ALL = 'All regions';
   const inRegion = (r) => st.region === ALL || r.region === st.region;
   const inReg = () => ROWS.filter(inRegion);
@@ -156,10 +157,12 @@ window.WB_SNAPSHOTS = {"2026-12-23":{"source":"Pending Site Sign  Site Verify Su
   }
   setDate(DATES[0]);
 
+  const NONE = '__none__';
   const pick = () => inReg().filter((r) =>
     (st.status === 'all' || (st.status === 'wo' ? r.flag === 'Overdue' || r.flag === 'Warning' : r.flag === st.status)) &&
     (st.type === 'all' || r.type === st.type) &&
-    (!st.sub || r.subcon === st.sub)
+    (!st.sub || r.subcon === st.sub) &&
+    (!st.rem || (st.rem === NONE ? !r.remarks : r.remarks === st.rem))
   ).sort((a, b) => (rank[a.flag] ?? 3) - (rank[b.flag] ?? 3) || (b.aging_days ?? -1) - (a.aging_days ?? -1) || a.du_id.localeCompare(b.du_id));
 
   const line = (r) => [r.du_id, r.site_name ?? '', r.type, r.flag ?? ''].join('\t');
@@ -221,6 +224,13 @@ window.WB_SNAPSHOTS = {"2026-12-23":{"source":"Pending Site Sign  Site Verify Su
     if (st.sub && !m.has(st.sub)) st.sub = '';
     $('f-sub').replaceChildren(new Option('All subcons', ''), ...[...m.keys()].sort().map((s) => new Option(s, s)));
     $('f-sub').value = st.sub;
+
+    const rc = new Map();
+    for (const r of inReg()) { const k = r.remarks || NONE; rc.set(k, (rc.get(k) || 0) + 1); }
+    if (st.rem && !rc.has(st.rem)) st.rem = '';
+    const remOpts = [...rc.keys()].filter((k) => k !== NONE).sort().map((k) => new Option(`${k} (${rc.get(k)})`, k));
+    $('f-rem').replaceChildren(new Option('All remarks', ''), ...(rc.has(NONE) ? [new Option(`(No remarks) (${rc.get(NONE)})`, NONE)] : []), ...remOpts);
+    $('f-rem').value = st.rem;
   }
 
   function drawAlerts() {
@@ -248,6 +258,7 @@ window.WB_SNAPSHOTS = {"2026-12-23":{"source":"Pending Site Sign  Site Verify Su
   $('f-status').addEventListener('change', (e) => { st.status = e.target.value; drawAlerts(); });
   $('f-type').addEventListener('change', (e) => { st.type = e.target.value; drawAlerts(); });
   $('f-sub').addEventListener('change', (e) => { st.sub = e.target.value; drawAlerts(); });
+  $('f-rem').addEventListener('change', (e) => { st.rem = e.target.value; drawAlerts(); });
   $('copy-all').addEventListener('click', () => { const rows = pick(); copyText(rows.map(line).join('\n'), rows.length); });
 
   drawAll();
