@@ -75,6 +75,7 @@ footer{color:var(--muted);font-size:13px}
 .hf-ok{font:inherit;font-size:14px;padding:6px 16px;min-height:34px;border-radius:6px;border:0;background:var(--hf-accent);color:#fff;cursor:pointer}
 .hf-reset{font:inherit;font-size:13px;background:none;border:0;color:var(--hf-accent);cursor:pointer;text-decoration:underline;padding:4px 0}
 .card{--hf-bg:var(--bg);--hf-fg:var(--fg);--hf-line:var(--line);--hf-accent:var(--ss)}
+.fcount{margin:0 0 8px;font-size:15px}.fcount b{font-size:17px}
 </style>
 </head>
 <body>
@@ -139,6 +140,7 @@ footer{color:var(--muted);font-size:13px}
     </div>
     <textarea id="copytxt" readonly hidden aria-label="DU ID, site name and status list"></textarea>
     <p class="sub">Copies exactly the rows the table shows with the filters above, one per line: DU ID, site name, type (SS/SV) and status, separated by tabs. Click a DU ID or site name to select it, or use Copy on a row.</p>
+    <p class="fcount">Showing <b id="fc-total">—</b> items: <b id="fc-ss">—</b> SS · <b id="fc-sv">—</b> SV</p>
     <div class="scroll">
       <table><thead><tr><th><button type="button" class="hf-btn" data-col="flag" aria-haspopup="true">Status</button></th><th><button type="button" class="hf-btn" data-col="type" aria-haspopup="true">Type</button></th><th><button type="button" class="hf-btn" data-col="du_id" aria-haspopup="true">DU ID</button></th><th><button type="button" class="hf-btn" data-col="site_name" aria-haspopup="true">Site name</button></th><th><button type="button" class="hf-btn" data-col="region" aria-haspopup="true">Region</button></th><th><button type="button" class="hf-btn" data-col="subcon" aria-haspopup="true">Subcon</button></th><th class="n"><button type="button" class="hf-btn" data-col="aging_days" aria-haspopup="true">Aging</button></th><th><button type="button" class="hf-btn" data-col="plan" aria-haspopup="true">Plan</button></th><th><button type="button" class="hf-btn" data-col="remarks" aria-haspopup="true">Remarks</button></th></tr></thead><tbody id="alerts"></tbody></table>
     </div>
@@ -348,6 +350,9 @@ window.WB_SNAPSHOTS = {"2026-12-23":{"source":"Pending Site Sign  Site Verify Su
     $('copytxt').hidden = true;
     $('hf-reset').hidden = !HF.active();
     const rows = pick();
+    $('fc-total').textContent = rows.length;
+    $('fc-ss').textContent = rows.filter((r) => r.type === 'SS').length;
+    $('fc-sv').textContent = rows.filter((r) => r.type === 'SV').length;
     $('alerts').replaceChildren(...rows.map((r) => {
       const t = document.createElement('tr');
       const s = document.createElement('td'); const p = document.createElement('span'); p.className = `pill ${r.flag}`; p.textContent = r.flag; s.append(p);
